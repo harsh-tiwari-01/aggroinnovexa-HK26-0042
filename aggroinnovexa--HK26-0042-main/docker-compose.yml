@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: textnexa-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-textnexa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-textnexa_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-textnexa}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-textnexa} -d ${POSTGRES_DB:-textnexa}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: textnexa-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-textnexa}:${POSTGRES_PASSWORD:-textnexa_dev_password}@postgres:5432/${POSTGRES_DB:-textnexa}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-to-a-secure-random-64-char-secret-in-production}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      AI_DETECTOR_MODEL: ${AI_DETECTOR_MODEL:-roberta-base-openai-detector}
+      PERPLEXITY_MODEL: ${PERPLEXITY_MODEL:-distilgpt2}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+      ENABLE_MODEL_DOWNLOAD: ${ENABLE_MODEL_DOWNLOAD:-true}
+      PRELOAD_MODELS: ${PRELOAD_MODELS:-false}
+    ports:
+      - "8000:8080"
+    volumes:
+      - hf_cache:/app/.cache/huggingface
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        TEXTNEXA_API_URL: ${TEXTNEXA_API_URL:-http://localhost:8000}
+    container_name: textnexa-frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
+  hf_cache:

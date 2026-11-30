@@ -1,0 +1,1 @@
+"""TextNexa backend application package."""
